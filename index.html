@@ -52,7 +52,7 @@
   #status:empty { display:none; }
 
   /* VR mode: hide normal UI, keep Recenter / Exit / status */
-  body.vr #ui, body.vr #pad { display:none; }
+  body.vr #ui, body.vr #pad, body.vr #enableMotion { display:none; }
   body.vr #vrbar { top:auto; right:auto; left:50%; transform:translateX(-50%);
     bottom:max(10px, env(safe-area-inset-bottom)); align-items:center; }
   body.vr #status { order:-1; text-align:center; }
@@ -114,6 +114,7 @@
 
 <!-- VR BAR -->
 <div id="vrbar">
+  <button id="enableMotion" class="b">Enable Motion</button>
   <button id="enter" class="b">Enter VR</button>
   <div class="vr-row">
     <button id="reset" class="b" hidden>Recenter</button>
@@ -122,7 +123,7 @@
   <span id="status"></span>
 </div>
 
-<a-scene vr-mode-ui="enabled: false" background="color: #D9E8F0">
+<a-scene vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false" background="color: #D9E8F0">
 
   <!-- ROOM GEOMETRY (5 x 4 x 3 m) -->
   <a-box position="0 -0.05 -2" width="5" height="0.1" depth="4" color="#B99A79" roughness="0.9"></a-box>
@@ -342,7 +343,6 @@
 
   <!-- CAMERA -->
   <a-camera id="view" position="0 1.6 0" look-controls="magicWindowTrackingEnabled: true" wasd-controls="acceleration: 18"></a-camera>
-  
 
 </a-scene>
 
@@ -531,6 +531,41 @@ window.addEventListener('blur', stopMove);
 var scene = $('a-scene'), view = $('#view');
 var enterBtn = $('#enter'), exitBtn = $('#exit'), recenterBtn = $('#reset'), statusEl = $('#status');
 
+/* Enable phone rotation in NORMAL (single-screen) view with a user gesture. */
+var motionBtn = $('#enableMotion');
+motionBtn.onclick = async function(){
+  if (!scene.hasLoaded){ statusEl.textContent = 'Scene is still loading...'; return; }
+  if (!window.isSecureContext){ statusEl.textContent = 'Open the HTTPS GitHub Pages link'; return; }
+  if (!window.DeviceOrientationEvent){ statusEl.textContent = 'Orientation sensor unavailable'; return; }
+  try {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      var permission = await DeviceOrientationEvent.requestPermission();
+      if (permission !== 'granted') { statusEl.textContent = 'Motion permission denied'; return; }
+    }
+  } catch (err) { statusEl.textContent = 'Could not access motion sensors'; return; }
+
+  /* A-Frame 1.6 needs its own permission event for look-controls on iOS. */
+  view.setAttribute('look-controls', 'magicWindowTrackingEnabled', true);
+  scene.emit('deviceorientationpermissiongranted');
+  var look = view.components['look-controls'];
+  if (look && look.magicWindowControls) look.magicWindowControls.enabled = true;
+
+  statusEl.textContent = 'Checking phone motion sensor...';
+  var received = false;
+  function checkOrientation(e){
+    if (e.alpha == null || e.beta == null || e.gamma == null) return;
+    received = true;
+    motionBtn.textContent = 'Motion: ON';
+    statusEl.textContent = 'Motion data received — rotate your phone';
+    window.removeEventListener('deviceorientation', checkOrientation);
+  }
+  window.addEventListener('deviceorientation', checkOrientation);
+  setTimeout(function(){
+    window.removeEventListener('deviceorientation', checkOrientation);
+    if (!received) statusEl.textContent = 'No motion data: check sensor permission and browser';
+  }, 4000);
+};
+
 enterBtn.onclick = function(){ statusEl.textContent = 'Scene is still loading...'; };
 
 function initVR(){
@@ -577,6 +612,7 @@ function initVR(){
         if (r !== 'granted'){ statusEl.textContent = 'Permission denied'; return; }
       }
     } catch (err){ statusEl.textContent = 'Sensor permission failed'; return; }
+    scene.emit('deviceorientationpermissiongranted');
     stopMove();
     saved = { rotation: view.object3D.quaternion.clone() }; reference = null; raw = null;
     view.setAttribute('look-controls', 'enabled', false);
