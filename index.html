@@ -1,0 +1,612 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Aura Residence - Interactive Living Room</title>
+<script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+<style>
+  :root { --ink:#4A3A2F; --cream:#F1EDE5; --brass:#B39A68; --clay:#B9765E; }
+  html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  [hidden] { display:none !important; }
+
+  .b { appearance:none; -webkit-appearance:none; border:2px solid var(--brass);
+    background:rgba(241,237,229,.92); color:var(--ink); border-radius:12px;
+    padding:10px 12px; min-height:44px; font:600 14px/1.2 system-ui, Arial, sans-serif;
+    cursor:pointer; user-select:none; -webkit-user-select:none;
+    -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation; }
+  .b:active { background:var(--clay); color:#fff; }
+
+  /* Design panel (top-left, collapsible) */
+  #ui { position:fixed; z-index:10000;
+    top:max(10px, env(safe-area-inset-top)); left:max(10px, env(safe-area-inset-left));
+    max-width:calc(100vw - 20px); }
+  #panel { margin-top:8px; padding:10px; width:min(290px, calc(100vw - 20px));
+    box-sizing:border-box; background:rgba(35,28,22,.85); color:var(--cream);
+    border-radius:14px; overflow-y:auto;
+    max-height:calc(100vh - 76px); max-height:calc(100dvh - 76px); }
+  #panel h3 { margin:10px 0 6px; font-size:12px; letter-spacing:.08em;
+    text-transform:uppercase; color:#D9C9A8; }
+  #panel h3:first-child { margin-top:0; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .wide { grid-column:1 / -1; }
+
+  /* Movement pad (bottom-right) */
+  #pad { position:fixed; z-index:10000;
+    right:max(12px, env(safe-area-inset-right)); bottom:max(12px, env(safe-area-inset-bottom));
+    display:grid; grid-template-columns:repeat(3, 54px); grid-template-rows:repeat(3, 54px); gap:6px; }
+  #pad .b { padding:0; font-size:22px; touch-action:none; }
+  #b-fwd { grid-area:1 / 2; } #b-left { grid-area:2 / 1; }
+  #b-right { grid-area:2 / 3; } #b-back { grid-area:3 / 2; }
+
+  /* VR bar (top-right) */
+  #vrbar { position:fixed; z-index:10001;
+    top:max(10px, env(safe-area-inset-top)); right:max(10px, env(safe-area-inset-right));
+    display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+  .vr-row { display:flex; gap:10px; }
+  #status { max-width:46vw; font-size:13px; line-height:1.3; color:#fff;
+    background:rgba(35,28,22,.8); padding:6px 10px; border-radius:10px; text-align:right; }
+  #status:empty { display:none; }
+
+  /* VR mode: hide normal UI, keep Recenter / Exit / status */
+  body.vr #ui, body.vr #pad { display:none; }
+  body.vr #vrbar { top:auto; right:auto; left:50%; transform:translateX(-50%);
+    bottom:max(10px, env(safe-area-inset-bottom)); align-items:center; }
+  body.vr #status { order:-1; text-align:center; }
+  body.vr .b { min-height:40px; padding:8px 14px; opacity:.9; }
+
+  @media (max-width:600px) {
+    #panel { max-height:calc(100vh - 290px); max-height:calc(100dvh - 290px); }
+  }
+  @media (max-height:500px) {
+    #pad { grid-template-columns:repeat(3, 46px); grid-template-rows:repeat(3, 46px); }
+  }
+</style>
+</head>
+<body>
+
+<!-- DESIGN CONTROLS (collapsible) -->
+<div id="ui">
+  <button id="toggle" class="b" aria-expanded="true">&#9776; Design Controls</button>
+  <div id="panel">
+    <div id="design">
+      <h3>Interior Design</h3>
+      <div class="grid">
+        <button class="b" onclick="color('#B9765E')">Chair Color A</button>
+        <button class="b" onclick="color('#7C8553')">Chair Color B</button>
+        <button class="b" onclick="layoutA()">Layout A</button>
+        <button class="b" onclick="layoutB()">Layout B</button>
+        <button class="b" onclick="wall('#C58D78')">Wall Color A</button>
+        <button class="b" onclick="wall('#8FA3B5')">Wall Color B</button>
+        <button class="b wide" onclick="resetRoom()">Reset Design</button>
+      </div>
+      <h3>Lighting</h3>
+      <div class="grid">
+        <button class="b wide" id="bLamp" onclick="toggleLamp()">Table Lamp: ON</button>
+        <button class="b wide" id="bSconce" onclick="toggleSconces()">Sofa Wall Lights: ON</button>
+        <button class="b wide" id="bTvWall" onclick="toggleTvWall()">TV Wall Lights: ON</button>
+        <button class="b wide" id="bNight" onclick="toggleNight()">Day / Night: DAY</button>
+      </div>
+      <h3>TV and Window</h3>
+      <div class="grid">
+        <button class="b wide" id="bTV" onclick="toggleTV()">TV: OFF</button>
+        <button class="b wide" id="bCurtain" onclick="toggleCurtains()">Curtains: OPEN</button>
+      </div>
+      <h3>Ceiling</h3>
+      <div class="grid">
+        <button class="b wide" id="bCeiling" onclick="toggleCeiling()">Ceiling + Chandelier: SHOWN</button>
+        <button class="b wide" id="bChand" onclick="toggleChandelier()">Chandelier Light: ON</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MOVEMENT PAD -->
+<div id="pad">
+  <button class="b" id="b-fwd" aria-label="Forward" title="Forward">&#9650;</button>
+  <button class="b" id="b-left" aria-label="Left" title="Left">&#9664;</button>
+  <button class="b" id="b-right" aria-label="Right" title="Right">&#9654;</button>
+  <button class="b" id="b-back" aria-label="Backward" title="Backward">&#9660;</button>
+</div>
+
+<!-- VR BAR -->
+<div id="vrbar">
+  <button id="enter" class="b">Enter VR</button>
+  <div class="vr-row">
+    <button id="reset" class="b" hidden>Recenter</button>
+    <button id="exit" class="b" hidden>Exit VR</button>
+  </div>
+  <span id="status"></span>
+</div>
+
+<a-scene vr-mode-ui="enabled: false" background="color: #D9E8F0">
+
+  <!-- ROOM GEOMETRY (5 x 4 x 3 m) -->
+  <a-box position="0 -0.05 -2" width="5" height="0.1" depth="4" color="#B99A79" roughness="0.9"></a-box>
+  <a-box position="-2.5 1.5 -2" width="0.1" height="3" depth="4" color="#F0EAE0"></a-box>
+  <a-box position="2.5 1.5 -2" width="0.1" height="3" depth="4" color="#F0EAE0"></a-box>
+
+  <!-- FEATURE WALL (only this box changes colour) -->
+  <a-box id="backWall" position="0 1.5 -4" width="5" height="3" depth="0.1" color="#A8B6A3"></a-box>
+
+  <!-- FEATURE WALL DETAILS -->
+  <a-box position="-1.2 1.2 -3.92" width="1.5" height="2.4" depth="0.08" color="#F0EAE0"></a-box>
+  <a-box position="-0.43 1.2 -3.91" width="0.03" height="2.4" depth="0.12" color="#B39A68" metalness="0.2" roughness="0.5"></a-box>
+  <a-cylinder position="-1.2 1.5 -3.875" rotation="90 0 0" radius="0.42" height="0.02" segments-radial="24" color="#B9765E"></a-cylinder>
+  <a-box position="0.95 1.2 -3.915" width="0.1" height="2.4" depth="0.09" color="#6A5144" roughness="0.8"></a-box>
+  <a-box position="1.25 1.2 -3.915" width="0.1" height="2.4" depth="0.09" color="#6A5144" roughness="0.8"></a-box>
+  <a-box position="1.55 1.2 -3.915" width="0.1" height="2.4" depth="0.09" color="#6A5144" roughness="0.8"></a-box>
+  <a-box position="1.85 1.2 -3.915" width="0.1" height="2.4" depth="0.09" color="#6A5144" roughness="0.8"></a-box>
+
+  <!-- WINDOW (left wall, behind the sofa, between the two sconces) -->
+  <a-box position="-2.42 2.3 -2.2" width="0.06" height="0.08" depth="1.36" color="#5C4A3A"></a-box>
+  <a-box position="-2.42 1.2 -2.2" width="0.06" height="0.08" depth="1.36" color="#5C4A3A"></a-box>
+  <a-box position="-2.42 1.75 -1.56" width="0.06" height="1.18" depth="0.08" color="#5C4A3A"></a-box>
+  <a-box position="-2.42 1.75 -2.84" width="0.06" height="1.18" depth="0.08" color="#5C4A3A"></a-box>
+  <a-plane id="windowSky" position="-2.44 1.75 -2.2" rotation="0 90 0" width="1.2" height="1.02"
+           material="color:#BFE0F2; shader:flat"></a-plane>
+
+  <!-- CURTAIN ROD + CURTAINS (start OPEN) -->
+  <a-cylinder position="-2.38 2.42 -2.2" rotation="90 0 0" radius="0.02" height="1.6" segments-radial="8" color="#5C4A3A"></a-cylinder>
+  <a-box id="curtainA" position="-2.37 1.8 -1.62" scale="1 1 0.3" width="0.04" height="1.2" depth="0.6" color="#CBA58F" roughness="1"></a-box>
+  <a-box id="curtainB" position="-2.37 1.8 -2.78" scale="1 1 0.3" width="0.04" height="1.2" depth="0.6" color="#CBA58F" roughness="1"></a-box>
+
+  <!-- SOFA WALL SCONCES (left wall, either side of the window) -->
+  <a-box position="-2.43 1.75 -1.3" width="0.04" height="0.34" depth="0.12" color="#5C4A3A"></a-box>
+  <a-box id="sconceShade1" position="-2.36 1.75 -1.3" width="0.12" height="0.26" depth="0.08"
+         material="color:#FFE9C7; emissive:#FFC27A; emissiveIntensity:1"></a-box>
+  <a-box position="-2.43 1.75 -3.1" width="0.04" height="0.34" depth="0.12" color="#5C4A3A"></a-box>
+  <a-box id="sconceShade2" position="-2.36 1.75 -3.1" width="0.12" height="0.26" depth="0.08"
+         material="color:#FFE9C7; emissive:#FFC27A; emissiveIntensity:1"></a-box>
+
+  <!-- RUG (with pattern) -->
+  <a-box position="-0.7 0.01 -2.1" width="2.2" height="0.02" depth="2.4" color="#E7DDD0" roughness="1"></a-box>
+  <a-box position="-0.7 0.0225 -1.05" width="1.9" height="0.004" depth="0.04" color="#B9765E"></a-box>
+  <a-box position="-0.7 0.0225 -3.15" width="1.9" height="0.004" depth="0.04" color="#B9765E"></a-box>
+  <a-box position="-1.65 0.0225 -2.1" width="0.04" height="0.004" depth="2.1" color="#B9765E"></a-box>
+  <a-box position="0.25 0.0225 -2.1" width="0.04" height="0.004" depth="2.1" color="#B9765E"></a-box>
+  <a-box position="-0.7 0.0225 -2.1" rotation="0 45 0" width="1.2" height="0.004" depth="1.2" color="#A8B6A3"></a-box>
+  <a-box position="-0.7 0.0255 -2.1" rotation="0 45 0" width="0.75" height="0.004" depth="0.75" color="#F1EDE5"></a-box>
+
+  <!-- SOFA (left wall, faces the TV) -->
+  <a-entity id="sofa" position="-2.02 0 -2.2" rotation="0 90 0">
+    <a-box position="0 0.06 0" width="2.0" height="0.12" depth="0.75" color="#6A5144"></a-box>
+    <a-box position="0 0.3 0" width="2.1" height="0.36" depth="0.85" color="#DDD3C3" roughness="1"></a-box>
+    <a-box position="0 0.72 -0.34" width="2.1" height="0.6" depth="0.18" color="#DDD3C3" roughness="1"></a-box>
+    <a-box position="-0.96 0.55 0" width="0.18" height="0.5" depth="0.85" color="#DDD3C3" roughness="1"></a-box>
+    <a-box position="0.96 0.55 0" width="0.18" height="0.5" depth="0.85" color="#DDD3C3" roughness="1"></a-box>
+    <a-box position="-0.43 0.55 0.06" width="0.84" height="0.14" depth="0.6" color="#EAE2D4" roughness="1"></a-box>
+    <a-box position="0.43 0.55 0.06" width="0.84" height="0.14" depth="0.6" color="#EAE2D4" roughness="1"></a-box>
+        <!-- PERSON SITTING ON THE SOFA (right cushion) -->
+    <!-- thighs -->
+    <a-box position="0.43 0.69 0.2" width="0.32" height="0.14" depth="0.6" color="#4F5D75"></a-box>
+    <!-- lower legs -->
+    <a-box position="0.35 0.31 0.5" width="0.13" height="0.62" depth="0.13" color="#4F5D75"></a-box>
+    <a-box position="0.51 0.31 0.5" width="0.13" height="0.62" depth="0.13" color="#4F5D75"></a-box>
+    <!-- feet -->
+    <a-box position="0.35 0.03 0.58" width="0.13" height="0.06" depth="0.24" color="#3B2A22"></a-box>
+    <a-box position="0.51 0.03 0.58" width="0.13" height="0.06" depth="0.24" color="#3B2A22"></a-box>
+    <!-- torso -->
+    <a-box position="0.43 0.87 -0.12" width="0.36" height="0.5" depth="0.2" color="#7C8553"></a-box>
+    <!-- upper arms -->
+    <a-box position="0.21 0.93 -0.12" width="0.08" height="0.35" depth="0.08" color="#7C8553"></a-box>
+    <a-box position="0.65 0.93 -0.12" width="0.08" height="0.35" depth="0.08" color="#7C8553"></a-box>
+    <!-- forearms (resting on the thighs) -->
+    <a-box position="0.21 0.77 0.03" width="0.08" height="0.08" depth="0.3" color="#E0B494"></a-box>
+    <a-box position="0.65 0.77 0.03" width="0.08" height="0.08" depth="0.3" color="#E0B494"></a-box>
+    <!-- head + hair -->
+    <a-sphere position="0.43 1.25 -0.12" radius="0.11" segments-width="12" segments-height="8" color="#E0B494"></a-sphere>
+    <a-sphere position="0.43 1.27 -0.15" radius="0.115" segments-width="12" segments-height="8" color="#3B2A22"></a-sphere>    <!-- PERSON SITTING ON THE SOFA (right cushion) -->
+    <!-- thighs -->
+    <a-box position="0.43 0.69 0.2" width="0.32" height="0.14" depth="0.6" color="#4F5D75"></a-box>
+    <!-- lower legs -->
+    <a-box position="0.35 0.31 0.5" width="0.13" height="0.62" depth="0.13" color="#4F5D75"></a-box>
+    <a-box position="0.51 0.31 0.5" width="0.13" height="0.62" depth="0.13" color="#4F5D75"></a-box>
+    <!-- feet -->
+    <a-box position="0.35 0.03 0.58" width="0.13" height="0.06" depth="0.24" color="#3B2A22"></a-box>
+    <a-box position="0.51 0.03 0.58" width="0.13" height="0.06" depth="0.24" color="#3B2A22"></a-box>
+    <!-- torso -->
+    <a-box position="0.43 0.87 -0.12" width="0.36" height="0.5" depth="0.2" color="#7C8553"></a-box>
+    <!-- upper arms -->
+    <a-box position="0.21 0.93 -0.12" width="0.08" height="0.35" depth="0.08" color="#7C8553"></a-box>
+    <a-box position="0.65 0.93 -0.12" width="0.08" height="0.35" depth="0.08" color="#7C8553"></a-box>
+    <!-- forearms (resting on the thighs) -->
+    <a-box position="0.21 0.77 0.03" width="0.08" height="0.08" depth="0.3" color="#E0B494"></a-box>
+    <a-box position="0.65 0.77 0.03" width="0.08" height="0.08" depth="0.3" color="#E0B494"></a-box>
+    <!-- head + hair -->
+    <a-sphere position="0.43 1.25 -0.12" radius="0.11" segments-width="12" segments-height="8" color="#E0B494"></a-sphere>
+    <a-sphere position="0.43 1.27 -0.15" radius="0.115" segments-width="12" segments-height="8" color="#3B2A22"></a-sphere>
+  </a-entity>
+
+  <!-- TV UNIT (right wall, bigger) -->
+  <a-box position="2.225 0.25 -2.2" width="0.45" height="0.5" depth="2.1" color="#6A5144" roughness="0.8"></a-box>
+  <a-box position="2.395 1.2 -2.2" width="0.05" height="0.95" depth="1.7" color="#1E1F22"></a-box>
+  <a-plane position="2.365 1.2 -2.2" rotation="0 -90 0" width="1.6" height="0.85" color="#14171B"></a-plane>
+
+  <!-- TV PICTURE (hidden until the TV button is pressed): simple landscape -->
+  <a-entity id="tvScene" position="2.36 1.2 -2.2" rotation="0 -90 0" visible="false">
+    <a-plane width="1.6" height="0.85" position="0 0 0" material="shader:flat; color:#6FB6E8"></a-plane>
+    <a-circle radius="0.1" position="0.5 0.25 0.003" material="shader:flat; color:#FFD65A"></a-circle>
+    <a-circle radius="0.06" position="-0.45 0.27 0.003" material="shader:flat; color:#FFFFFF"></a-circle>
+    <a-circle radius="0.05" position="-0.37 0.25 0.003" material="shader:flat; color:#FFFFFF"></a-circle>
+    <a-circle radius="0.05" position="-0.53 0.25 0.003" material="shader:flat; color:#FFFFFF"></a-circle>
+    <a-triangle vertex-a="-0.35 0.12 0" vertex-b="-0.8 -0.15 0" vertex-c="0.1 -0.15 0" position="0 0 0.006" material="shader:flat; color:#6E86A8"></a-triangle>
+    <a-triangle vertex-a="0.3 0.0 0" vertex-b="-0.1 -0.15 0" vertex-c="0.7 -0.15 0" position="0 0 0.008" material="shader:flat; color:#8AA0BE"></a-triangle>
+    <a-plane width="1.6" height="0.3" position="0 -0.275 0.012" material="shader:flat; color:#5FA35F"></a-plane>
+    <a-plane width="0.6" height="0.1" position="0.2 -0.3 0.016" material="shader:flat; color:#4FA3D1"></a-plane>
+  </a-entity>
+
+  <!-- TV WALL LIGHTS (right wall, either side of the TV) -->
+  <a-box position="2.43 1.7 -1.0" width="0.04" height="0.5" depth="0.08" color="#5C4A3A"></a-box>
+  <a-box id="tvShade1" position="2.37 1.7 -1.0" width="0.08" height="0.4" depth="0.06"
+         material="color:#FFE9C7; emissive:#FFC27A; emissiveIntensity:1"></a-box>
+  <a-box position="2.43 1.7 -3.4" width="0.04" height="0.5" depth="0.08" color="#5C4A3A"></a-box>
+  <a-box id="tvShade2" position="2.37 1.7 -3.4" width="0.08" height="0.4" depth="0.06"
+         material="color:#FFE9C7; emissive:#FFC27A; emissiveIntensity:1"></a-box>
+
+  <!-- PLANT IN POT (beside the TV, back-right corner) -->
+  <a-entity position="1.95 0 -3.55">
+    <a-cylinder position="0 0.18 0" radius="0.19" height="0.36" segments-radial="16" color="#B9765E" roughness="1"></a-cylinder>
+    <a-cylinder position="0 0.365 0" radius="0.185" height="0.01" segments-radial="16" color="#3B2A22"></a-cylinder>
+    <a-cylinder position="0 0.6 0" radius="0.02" height="0.5" segments-radial="8" color="#5B7A4A"></a-cylinder>
+    <a-sphere position="0 1.0 0" radius="0.2" scale="1 1.25 1" segments-width="12" segments-height="8" color="#6F8F5A"></a-sphere>
+    <a-sphere position="-0.17 0.82 0.05" radius="0.15" scale="1 1.2 1" segments-width="12" segments-height="8" color="#7C9C66"></a-sphere>
+    <a-sphere position="0.17 0.78 -0.05" radius="0.15" scale="1 1.2 1" segments-width="12" segments-height="8" color="#5E7F4C"></a-sphere>
+    <a-sphere position="0 1.25 0" radius="0.13" segments-width="12" segments-height="8" color="#86A670"></a-sphere>
+  </a-entity>
+
+  <!-- COFFEE TABLE + CUP + BOOKS (in front of the sofa) -->
+  <a-box position="-0.95 0.42 -2.2" width="0.6" height="0.04" depth="1.1" color="#A98763" roughness="0.8"></a-box>
+  <a-box position="-0.95 0.2 -2.65" width="0.5" height="0.4" depth="0.04" color="#6A5144"></a-box>
+  <a-box position="-0.95 0.2 -1.75" width="0.5" height="0.4" depth="0.04" color="#6A5144"></a-box>
+  <a-cylinder position="-0.85 0.49 -1.95" radius="0.045" height="0.1" segments-radial="14" color="#F1EDE5"></a-cylinder>
+  <a-cylinder position="-0.85 0.5425 -1.95" radius="0.036" height="0.003" segments-radial="14" color="#3B2A22"></a-cylinder>
+  <a-box position="-1.05 0.4575 -2.45" width="0.3" height="0.035" depth="0.22" color="#6A5144"></a-box>
+  <a-box position="-1.05 0.49 -2.45" rotation="0 8 0" width="0.27" height="0.03" depth="0.2" color="#A8B6A3"></a-box>
+  <a-box position="-1.05 0.5175 -2.45" rotation="0 -6 0" width="0.24" height="0.025" depth="0.18" color="#B9765E"></a-box>
+
+  <!-- SIDE TABLE + TABLE LAMP -->
+  <a-cylinder position="-2 0.015 -0.85" radius="0.18" height="0.03" segments-radial="20" color="#6A5144"></a-cylinder>
+  <a-cylinder position="-2 0.265 -0.85" radius="0.04" height="0.47" segments-radial="10" color="#6A5144"></a-cylinder>
+  <a-cylinder position="-2 0.52 -0.85" radius="0.25" height="0.04" segments-radial="24" color="#B39A68" metalness="0.2" roughness="0.5"></a-cylinder>
+  <a-cylinder position="-2 0.62 -0.85" radius="0.05" height="0.16" segments-radial="12" color="#6A5144"></a-cylinder>
+  <a-cylinder id="tableLamp" position="-2 0.85 -0.85" radius="0.13" height="0.26" segments-radial="16"
+              material="color:#FFE2B0; emissive:#FFC27A; emissiveIntensity:1"></a-cylinder>
+
+  <!-- HERO CHAIR: MOVE THIS ENTITY (Layout A is the start position) -->
+  <a-entity id="chair" position="-0.5 0 -3.35" rotation="0 15 0">
+    <a-box class="chairColor" position="0 0.42 0" width="0.9" height="0.24" depth="0.85" color="#B9765E" roughness="1"></a-box>
+    <a-box class="chairColor" position="0 0.9 -0.33" rotation="-8 0 0" width="1.14" height="0.75" depth="0.18" color="#B9765E" roughness="1"></a-box>
+    <a-box class="chairColor" position="-0.52 0.55 0" width="0.14" height="0.5" depth="0.8" color="#B9765E" roughness="1"></a-box>
+    <a-box class="chairColor" position="0.52 0.55 0" width="0.14" height="0.5" depth="0.8" color="#B9765E" roughness="1"></a-box>
+    <a-box position="0 0.69 -0.17" rotation="-8 0 0" width="0.5" height="0.3" depth="0.1" color="#F1EDE5" roughness="1"></a-box>
+    <a-box position="-0.38 0.15 -0.35" width="0.08" height="0.3" depth="0.08" color="#6A5144"></a-box>
+    <a-box position="0.38 0.15 -0.35" width="0.08" height="0.3" depth="0.08" color="#6A5144"></a-box>
+    <a-box position="-0.38 0.15 0.35" width="0.08" height="0.3" depth="0.08" color="#6A5144"></a-box>
+    <a-box position="0.38 0.15 0.35" width="0.08" height="0.3" depth="0.08" color="#6A5144"></a-box>
+        <!-- PERSON SITTING ON THE CHAIR -->
+    <!-- thighs -->
+    <a-box position="0 0.61 0.2" width="0.36" height="0.14" depth="0.6" color="#3E4A5C"></a-box>
+    <!-- lower legs -->
+    <a-box position="-0.1 0.28 0.5" width="0.13" height="0.56" depth="0.13" color="#3E4A5C"></a-box>
+    <a-box position="0.1 0.28 0.5" width="0.13" height="0.56" depth="0.13" color="#3E4A5C"></a-box>
+    <!-- feet -->
+    <a-box position="-0.1 0.03 0.58" width="0.13" height="0.06" depth="0.24" color="#2B1D16"></a-box>
+    <a-box position="0.1 0.03 0.58" width="0.13" height="0.06" depth="0.24" color="#2B1D16"></a-box>
+    <!-- torso -->
+    <a-box position="0 0.79 -0.03" width="0.36" height="0.5" depth="0.2" color="#F1EDE5"></a-box>
+    <!-- upper arms -->
+    <a-box position="-0.25 0.85 -0.03" width="0.08" height="0.35" depth="0.08" color="#F1EDE5"></a-box>
+    <a-box position="0.25 0.85 -0.03" width="0.08" height="0.35" depth="0.08" color="#F1EDE5"></a-box>
+    <!-- forearms (resting on the thighs) -->
+    <a-box position="-0.25 0.72 0.12" width="0.08" height="0.08" depth="0.3" color="#C98F6B"></a-box>
+    <a-box position="0.25 0.72 0.12" width="0.08" height="0.08" depth="0.3" color="#C98F6B"></a-box>
+    <!-- head + hair -->
+    <a-sphere position="0 1.17 -0.03" radius="0.11" segments-width="12" segments-height="8" color="#C98F6B"></a-sphere>
+    <a-sphere position="0 1.19 -0.06" radius="0.115" segments-width="12" segments-height="8" color="#2B1D16"></a-sphere>
+  </a-entity>
+
+  <!-- CEILING -->
+  <a-box id="ceilingBox" position="0 3.05 -2" width="5.1" height="0.1" depth="4.1" color="#F4EFE6" roughness="1"></a-box>
+
+  <!-- CHANDELIER (center of the room) -->
+  <a-entity id="chandelier" position="0 0 -2">
+    <!-- canopy on the ceiling + hanging rod -->
+    <a-cylinder position="0 2.97 0" radius="0.09" height="0.06" segments-radial="16" color="#B39A68" metalness="0.2" roughness="0.5"></a-cylinder>
+    <a-cylinder position="0 2.77 0" radius="0.012" height="0.4" segments-radial="8" color="#B39A68"></a-cylinder>
+    <!-- hub -->
+    <a-sphere position="0 2.55 0" radius="0.06" segments-width="10" segments-height="8" color="#B39A68"></a-sphere>
+    <!-- brass ring + two crossed arms -->
+    <a-torus position="0 2.55 0" rotation="90 0 0" radius="0.35" radius-tubular="0.015" segments-radial="6" segments-tubular="24" color="#B39A68"></a-torus>
+    <a-box position="0 2.55 0" width="0.7" height="0.015" depth="0.015" color="#B39A68"></a-box>
+    <a-box position="0 2.55 0" width="0.015" height="0.015" depth="0.7" color="#B39A68"></a-box>
+    <!-- 4 glowing bulbs -->
+    <a-sphere class="chBulb" position="0.35 2.5 0" radius="0.05" segments-width="10" segments-height="8" material="color:#FFE9C7; emissive:#FFC27A; emissiveIntensity:1"></a-sphere>
+    <a-sphere class="chBulb" position="-0.35 2.5 0" radius="0.05" segments-width="10" segments-height="8" material="color:#FFE9C7; emissive:#FFC27A; emissiveIntensity:1"></a-sphere>
+    <a-sphere class="chBulb" position="0 2.5 0.35" radius="0.05" segments-width="10" segments-height="8" material="color:#FFE9C7; emissive:#FFC27A; emissiveIntensity:1"></a-sphere>
+    <a-sphere class="chBulb" position="0 2.5 -0.35" radius="0.05" segments-width="10" segments-height="8" material="color:#FFE9C7; emissive:#FFC27A; emissiveIntensity:1"></a-sphere>
+  </a-entity>
+
+  <!-- LIGHTING (no shadows) -->
+  <a-light id="ambient" type="ambient" color="#FFF3E0" intensity="0.9"></a-light>
+  <a-light id="sun" type="directional" color="#FFE6C4" intensity="0.8" position="-1 4 2"></a-light>
+  <a-light id="tableLampLight" type="point" color="#FFB866" intensity="0.9" distance="3.5" position="-2 1.1 -0.85"></a-light>
+  <a-light id="sconceLight1" type="point" color="#FFC98A" intensity="0.6" distance="3" position="-2.1 1.75 -1.3"></a-light>
+  <a-light id="sconceLight2" type="point" color="#FFC98A" intensity="0.6" distance="3" position="-2.1 1.75 -3.1"></a-light>
+  <a-light id="tvLight1" type="point" color="#FFD9A8" intensity="0.6" distance="3" position="2.1 1.7 -1.0"></a-light>
+  <a-light id="tvLight2" type="point" color="#FFD9A8" intensity="0.6" distance="3" position="2.1 1.7 -3.4"></a-light>
+  <a-light id="chandelierLight" type="point" color="#FFD9A8" intensity="0.8" distance="5" position="0 2.4 -2"></a-light>
+
+  <!-- CAMERA -->
+  <a-camera id="view" position="0 1.6 0" look-controls="magicWindowTrackingEnabled: false" wasd-controls="acceleration: 18"></a-camera>
+
+</a-scene>
+
+<script>
+/* =========================================================
+   HELPERS + DESIGN STATE
+   ========================================================= */
+function $(s){ return document.querySelector(s); }
+
+var CHAIR_COLOR_A = '#B9765E';
+var WALL_BASE = '#A8B6A3';
+var lampOn = true, sconcesOn = true, tvWallOn = true, tvOn = false, night = false;
+var curtainsOpen = true, curtainP = 1, tweenId = null;
+var ceilingOn = true, chandOn = true;
+
+/* ---------- Professor's functions (kept) ---------- */
+function color(c){
+  document.querySelectorAll('.chairColor').forEach(function(e){ e.setAttribute('color', c); });
+}
+function moveChair(x, z, ry){
+  if (z === undefined) z = -3.35;
+  if (ry === undefined) ry = 15;
+  var ch = $('#chair');
+  ch.setAttribute('position', {x: x, y: 0, z: z});
+  ch.setAttribute('rotation', {x: 0, y: ry, z: 0});
+}
+function wall(c){ $('#backWall').setAttribute('color', c); }
+function resetRoom(){
+  color(CHAIR_COLOR_A);
+  layoutA();
+  wall(WALL_BASE);
+  lampOn = true; sconcesOn = true; tvWallOn = true; tvOn = false; night = false;
+  $('#tvScene').setAttribute('visible', false);
+  curtainsOpen = true; tweenCurtains(1);
+  ceilingOn = true; chandOn = true;
+  $('#ceilingBox').setAttribute('visible', true);
+  $('#chandelier').setAttribute('visible', true);
+  applyLights(); updateLabels();
+}
+
+/* ---------- Chair layouts ---------- */
+function layoutA(){ moveChair(-0.5, -3.35, 15); }
+function layoutB(){ moveChair(0.9, -0.9, -50); }
+
+/* =========================================================
+   LIGHTING (all switches are independent of Day / Night)
+   ========================================================= */
+function setGlow(el, on, colorOn, emissiveOn){
+  el.setAttribute('material', {
+    color: on ? colorOn : '#7A6F62',
+    emissive: on ? emissiveOn : '#000000',
+    emissiveIntensity: on ? 1 : 0
+  });
+}
+function applyLights(){
+  var scn = $('a-scene');
+  scn.setAttribute('background', 'color', night ? '#1B2433' : '#D9E8F0');
+  $('#windowSky').setAttribute('material', 'color', night ? '#1E2A44' : '#BFE0F2');
+  $('#ambient').setAttribute('light', 'color', night ? '#A9B4D6' : '#FFF3E0');
+  $('#ambient').setAttribute('light', 'intensity', night ? 0.5 : 0.9);
+  $('#sun').setAttribute('light', 'color', night ? '#8FA0D0' : '#FFE6C4');
+  $('#sun').setAttribute('light', 'intensity', night ? 0.12 : 0.8);
+  $('#tableLampLight').setAttribute('light', 'intensity', lampOn ? (night ? 1.4 : 0.9) : 0);
+  setGlow($('#tableLamp'), lampOn, '#FFE2B0', '#FFC27A');
+  var si = sconcesOn ? (night ? 1.2 : 0.6) : 0;
+  $('#sconceLight1').setAttribute('light', 'intensity', si);
+  $('#sconceLight2').setAttribute('light', 'intensity', si);
+  setGlow($('#sconceShade1'), sconcesOn, '#FFE9C7', '#FFC27A');
+  setGlow($('#sconceShade2'), sconcesOn, '#FFE9C7', '#FFC27A');
+  var ti = tvWallOn ? (night ? 1.2 : 0.6) : 0;
+  $('#tvLight1').setAttribute('light', 'intensity', ti);
+  $('#tvLight2').setAttribute('light', 'intensity', ti);
+  setGlow($('#tvShade1'), tvWallOn, '#FFE9C7', '#FFC27A');
+  setGlow($('#tvShade2'), tvWallOn, '#FFE9C7', '#FFC27A');
+  var chOn = chandOn && ceilingOn;
+  $('#chandelierLight').setAttribute('light', 'intensity', chOn ? (night ? 1.2 : 0.8) : 0);
+  var bulbs = document.querySelectorAll('.chBulb');
+  for (var i = 0; i < bulbs.length; i++) { setGlow(bulbs[i], chandOn, '#FFE9C7', '#FFC27A'); }
+}
+function updateLabels(){
+  $('#bLamp').textContent = 'Table Lamp: ' + (lampOn ? 'ON' : 'OFF');
+  $('#bSconce').textContent = 'Sofa Wall Lights: ' + (sconcesOn ? 'ON' : 'OFF');
+  $('#bTvWall').textContent = 'TV Wall Lights: ' + (tvWallOn ? 'ON' : 'OFF');
+  $('#bNight').textContent = 'Day / Night: ' + (night ? 'NIGHT' : 'DAY');
+  $('#bTV').textContent = 'TV: ' + (tvOn ? 'ON' : 'OFF');
+  $('#bCurtain').textContent = 'Curtains: ' + (curtainsOpen ? 'OPEN' : 'CLOSED');
+  $('#bCeiling').textContent = 'Ceiling + Chandelier: ' + (ceilingOn ? 'SHOWN' : 'HIDDEN');
+  $('#bChand').textContent = 'Chandelier Light: ' + (chandOn ? 'ON' : 'OFF');
+}
+function toggleLamp(){ lampOn = !lampOn; applyLights(); updateLabels(); }
+function toggleSconces(){ sconcesOn = !sconcesOn; applyLights(); updateLabels(); }
+function toggleTvWall(){ tvWallOn = !tvWallOn; applyLights(); updateLabels(); }
+function toggleNight(){ night = !night; applyLights(); updateLabels(); }
+
+/* ---------- TV ON / OFF (shows or hides the landscape picture) ---------- */
+function toggleTV(){
+  tvOn = !tvOn;
+  $('#tvScene').setAttribute('visible', tvOn);
+  updateLabels();
+}
+
+/* ---------- CEILING + CHANDELIER SHOW / HIDE ---------- */
+function toggleCeiling(){
+  ceilingOn = !ceilingOn;
+  $('#ceilingBox').setAttribute('visible', ceilingOn);
+  $('#chandelier').setAttribute('visible', ceilingOn);
+  applyLights(); updateLabels();
+}
+/* ---------- CHANDELIER LIGHT ON / OFF ---------- */
+function toggleChandelier(){
+  chandOn = !chandOn;
+  applyLights(); updateLabels();
+}
+
+/* =========================================================
+   CURTAINS (p = 0 closed, p = 1 open) with a small tween
+   ========================================================= */
+function setCurtains(p){
+  var a = $('#curtainA').object3D, b = $('#curtainB').object3D;
+  a.position.z = -1.9 + 0.28 * p;      /* -1.9 closed -> -1.62 open */
+  b.position.z = -2.5 - 0.28 * p;      /* -2.5 closed -> -2.78 open */
+  var s = 1 - 0.7 * p;
+  a.scale.z = s; b.scale.z = s;
+}
+function tweenCurtains(target){
+  if (tweenId) cancelAnimationFrame(tweenId);
+  var from = curtainP, t0 = performance.now(), dur = 700;
+  function step(now){
+    var k = Math.min(1, (now - t0) / dur);
+    var e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2;
+    curtainP = from + (target - from) * e;
+    setCurtains(curtainP);
+    tweenId = (k < 1) ? requestAnimationFrame(step) : null;
+  }
+  tweenId = requestAnimationFrame(step);
+}
+function toggleCurtains(){
+  curtainsOpen = !curtainsOpen;
+  tweenCurtains(curtainsOpen ? 1 : 0);
+  updateLabels();
+}
+
+/* =========================================================
+   PANEL OPEN / CLOSE
+   ========================================================= */
+var toggleBtn = $('#toggle'), panelEl = $('#panel');
+function setPanel(open){ panelEl.hidden = !open; toggleBtn.setAttribute('aria-expanded', open); }
+toggleBtn.addEventListener('click', function(){ setPanel(panelEl.hidden); });
+setPanel(window.innerWidth >= 760);
+
+/* =========================================================
+   MOVEMENT BUTTONS (move the camera, relative to view direction)
+   ========================================================= */
+var STEP = 0.045, moveTimer = null;
+function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+function stopMove(){ if (moveTimer){ clearInterval(moveTimer); moveTimer = null; } }
+
+function moveCamera(f, s){
+  var o = $('#view').object3D;
+  var d = new AFRAME.THREE.Vector3();
+  o.getWorldDirection(d);                 /* camera looks along -d */
+  var fx = -d.x, fz = -d.z, len = Math.sqrt(fx*fx + fz*fz);
+  if (len < 0.001){ fx = 0; fz = -1; } else { fx /= len; fz /= len; }
+  var rx = -fz, rz = fx;                  /* right vector */
+  o.position.x = clamp(o.position.x + (fx*f + rx*s) * STEP, -2.2, 2.2);
+  o.position.z = clamp(o.position.z + (fz*f + rz*s) * STEP, -3.6, 0);
+}
+function holdButton(id, f, s){
+  var b = document.getElementById(id);
+  b.addEventListener('pointerdown', function(e){
+    e.preventDefault(); stopMove(); moveCamera(f, s);
+    moveTimer = setInterval(function(){ moveCamera(f, s); }, 40);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function(n){ b.addEventListener(n, stopMove); });
+  b.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+}
+holdButton('b-fwd', 1, 0);
+holdButton('b-back', -1, 0);
+holdButton('b-left', 0, -1);
+holdButton('b-right', 0, 1);
+window.addEventListener('blur', stopMove);
+
+/* =========================================================
+   SMARTPHONE VR (professor's side-by-side stereo + orientation)
+   ========================================================= */
+var scene = $('a-scene'), view = $('#view');
+var enterBtn = $('#enter'), exitBtn = $('#exit'), recenterBtn = $('#reset'), statusEl = $('#status');
+
+enterBtn.onclick = function(){ statusEl.textContent = 'Scene is still loading...'; };
+
+function initVR(){
+  var T = AFRAME.THREE, renderer = scene.renderer, stereo = new T.StereoCamera();
+  stereo.eyeSep = 0.064; stereo.aspect = 0.5;
+  var original = renderer.render.bind(renderer), size = new T.Vector2();
+  var active = false, saved = null, raw = null, reference = null, sensorTimer = null;
+  var euler = new T.Euler(), q = new T.Quaternion(), zAxis = new T.Vector3(0, 0, 1);
+  var fix = new T.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+  var rad = T.MathUtils.degToRad;
+
+  function orientation(e){
+    if (!active || e.alpha == null || e.beta == null || e.gamma == null) return;
+    var angle = (screen.orientation && screen.orientation.angle != null) ? screen.orientation.angle : (window.orientation || 0);
+    euler.set(rad(e.beta), rad(e.alpha), -rad(e.gamma), 'YXZ');
+    raw = new T.Quaternion().setFromEuler(euler).multiply(fix).multiply(q.setFromAxisAngle(zAxis, -rad(angle)));
+    if (!reference){
+      reference = raw.clone();
+      clearTimeout(sensorTimer);
+      statusEl.textContent = 'Tracking active';
+    }
+    view.object3D.quaternion.copy(saved.rotation).multiply(reference.clone().invert().multiply(raw));
+  }
+
+  /* Render the same scene from two separated eye cameras */
+  renderer.render = function(world, camera){
+    if (!active || camera !== scene.camera) return original(world, camera);
+    camera.updateMatrixWorld(true); stereo.update(camera);
+    renderer.getSize(size);
+    var w = Math.floor(size.x / 2), h = size.y;
+    renderer.setScissorTest(true);
+    renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h); original(world, stereo.cameraL);
+    renderer.setViewport(w, 0, size.x - w, h); renderer.setScissor(w, 0, size.x - w, h); original(world, stereo.cameraR);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, size.x, h);
+  };
+
+  enterBtn.onclick = async function(){
+    if (active) return;
+    if (!window.isSecureContext){ statusEl.textContent = 'Use HTTPS for sensors'; return; }
+    if (!window.DeviceOrientationEvent){ statusEl.textContent = 'Orientation unavailable'; return; }
+    try {
+      if (typeof DeviceOrientationEvent.requestPermission === 'function'){
+        var r = await DeviceOrientationEvent.requestPermission();
+        if (r !== 'granted'){ statusEl.textContent = 'Permission denied'; return; }
+      }
+    } catch (err){ statusEl.textContent = 'Sensor permission failed'; return; }
+    stopMove();
+    saved = { rotation: view.object3D.quaternion.clone() }; reference = null; raw = null;
+    view.setAttribute('look-controls', 'enabled', false);
+    view.setAttribute('wasd-controls', 'enabled', false);
+    active = true;
+    document.body.classList.add('vr');
+    enterBtn.hidden = true; exitBtn.hidden = false; recenterBtn.hidden = false;
+    statusEl.textContent = 'Waiting for sensor data; hold phone horizontally';
+    window.addEventListener('deviceorientation', orientation);
+    sensorTimer = setTimeout(function(){
+      if (active && !reference) statusEl.textContent = 'No sensor data received. This device/browser may not provide orientation tracking.';
+    }, 3000);
+  };
+
+  recenterBtn.onclick = function(){
+    if (raw){ reference = raw.clone(); statusEl.textContent = 'Tracking active (recentered)'; }
+    else { statusEl.textContent = 'No sensor data to recenter'; }
+  };
+
+  exitBtn.onclick = function(){
+    active = false; clearTimeout(sensorTimer);
+    window.removeEventListener('deviceorientation', orientation);
+    if (saved) view.object3D.quaternion.copy(saved.rotation);
+    view.setAttribute('look-controls', 'enabled', true);
+    view.setAttribute('wasd-controls', 'enabled', true);
+    document.body.classList.remove('vr');
+    enterBtn.hidden = false; exitBtn.hidden = true; recenterBtn.hidden = true;
+    statusEl.textContent = 'Normal view';
+  };
+}
+if (scene.hasLoaded) initVR(); else scene.addEventListener('loaded', initVR);
+</script>
+</body>
+</html>
